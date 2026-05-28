@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="FolderChangeWatcher.Api/FolderChangeWatcher.Api.csproj" />
+  <Project Path="FolderChangeWatcher.Web/FolderChangeWatcher.Web.csproj" />
+</Solution>

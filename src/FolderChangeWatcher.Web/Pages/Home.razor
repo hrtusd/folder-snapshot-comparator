@@ -1,0 +1,108 @@
+﻿@page "/"
+@layout MainLayout
+@inject HttpClient Http
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-8">
+    <MudText Typo="Typo.h4" Class="mb-4">Folder Snapshot Comparator</MudText>
+
+    <MudPaper Class="pa-4 mb-4" Elevation="3">
+        <MudStack Row="false" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center">
+                <MudTextField @bind-Value="folderPath"
+                              Label="Absolute Folder Path"
+                              Variant="Variant.Outlined"
+                              Placeholder="C:\Your\Folder\Path" />
+
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           Size="Size.Large"
+                           Disabled="loading"
+                           OnClick="CompareSnapshot">
+                    @if (loading)
+                    {
+                        <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                        <MudText Class="ms-2">Comparing...</MudText>
+                    }
+                    else
+                    {
+                        <MudText>Take Snapshot</MudText>
+                    }
+                </MudButton>
+            </MudStack>
+
+            <MudStack Row="true" Justify="Justify.FlexStart">
+                <MudSwitch @bind-Value="showOnlyChanges"
+                           Color="Color.Secondary"
+                           Label="Show only modified, created, or deleted files" />
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+
+    <MudTable Items="@FilteredChanges" Dense="true" Hover="true" Striped="true" Height="400px" FixedHeader="true">
+        <HeaderContent>
+            <MudTh>File Name</MudTh>
+            <MudTh>Version</MudTh>
+            <MudTh>Status Change</MudTh>
+            <MudTh>Detected At</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.FileName</MudTd>
+            <MudTd>@context.Version</MudTd>
+            <MudTd>
+                <MudChip T="string" Color="@GetChipColor(@context.ChangeType)" Size="Size.Small">
+                    @context.ChangeType
+                </MudChip>
+            </MudTd>
+            <MudTd>@context.Timestamp.ToLongTimeString()</MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+@code {
+    private string folderPath = "";
+    private List<FileChangeDto> changes = new();
+    private bool loading = false;
+    private bool showOnlyChanges = false;
+
+    private IEnumerable<FileChangeDto> FilteredChanges => showOnlyChanges
+        ? changes.Where(c => c.ChangeType != "Unchanged" && c.ChangeType != "Baseline (Unchanged)")
+        : changes;
+
+    private async Task CompareSnapshot()
+    {
+        if (string.IsNullOrWhiteSpace(folderPath)) return;
+
+        loading = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("/api/snapshot", new { FolderPath = folderPath });
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<List<FileChangeDto>>();
+                if (result != null)
+                {
+                    changes = result.OrderByDescending(c => c.Timestamp).ToList();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error comparing snapshots: {ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Color GetChipColor(string changeType) => changeType switch
+    {
+        "Created" => Color.Success,
+        "Modified" => Color.Info,
+        "Deleted" => Color.Error,
+        "Unchanged" => Color.Default,
+        _ => Color.Default
+    };
+
+    public record FileChangeDto(string FileName, string ChangeType, int Version, DateTime Timestamp);
+}
